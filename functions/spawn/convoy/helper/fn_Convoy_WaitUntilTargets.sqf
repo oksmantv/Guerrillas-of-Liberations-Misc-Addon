@@ -1,5 +1,5 @@
 
-params ["_ConvoyArray"];
+params ["_ConvoyArray", ["_MaxRuntimeOverride", -1, [0]]];
 private _ConvoyTargetDebug = missionNamespace getVariable ["GOL_Convoy_Target_Debug", false];
 
 if (_ConvoyArray isEqualTo [] || {isNull (_ConvoyArray select 0)}) exitWith {};
@@ -17,6 +17,7 @@ private _vehiclesPerTick = floor (missionNamespace getVariable ["OKS_Convoy_Targ
 private _detectorStride = floor (missionNamespace getVariable ["OKS_Convoy_TargetScanStride", 3]);
 private _maxCandidatesPerVehicle = floor (missionNamespace getVariable ["OKS_Convoy_TargetScanMaxCandidatesPerVehicle", 6]);
 private _maxRuntime = missionNamespace getVariable ["OKS_Convoy_TargetScanMaxRuntime", 900];
+if (_MaxRuntimeOverride > 0) then { _maxRuntime = _MaxRuntimeOverride; };
 
 _scanInterval = _scanInterval max 0.1;
 _scanJitter = _scanJitter max 0;

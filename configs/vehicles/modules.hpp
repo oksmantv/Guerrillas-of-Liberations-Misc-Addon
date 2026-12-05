@@ -631,7 +631,7 @@
             };
             class ParkingMode {
                 displayName = "Parking Mode";
-                description = "How vehicles park at the end waypoint. Alternate: herringbone left/right. Successive: fill both sides. ConvoyStop: stop in-line on road. Offroad: single-file off-road.";
+                description = "How vehicles park at the end waypoint. Alternate: herringbone left/right. Successive: fill both sides. ConvoyStop: stop in-line on road. Offroad: single-file off-road. Cycle: no parking, loops Start -> waypoints -> End -> back to Start via CYCLE waypoint until engaged.";
                 typeName = "STRING";
                 defaultValue = "alternate";
                 class values {
@@ -639,6 +639,7 @@
                     class Successive { name = "Successive";             value = "successive"; };
                     class ConvoyStop { name = "Convoy Stop";            value = "convoystop"; };
                     class Offroad    { name = "Offroad";                value = "offroad"; };
+                    class Cycle      { name = "Cycle (Patrol Route)";   value = "cycle"; };
                 };
             };
             class Delay {
