@@ -1697,6 +1697,7 @@ Edited by OksmanTV & Bluwolf.
   | `"successive"`  | Both sides of each road segment are filled before moving to the next segment.                       |
   | `"convoystop"`  | Vehicles stop on the road in convoy order (no lateral offset).                                      |
   | `"offroad"`     | Vehicles form a single-file line from the end object using its direction, spaced by parking dispersion. AI switches to AWARE within 200m of the end waypoint to avoid road pathfinding. |
+  | `"breakthrough"`| Parks like `"offroad"`. On contact the convoy does not halt: crews go AWARE/YELLOW, return fire and keep driving. Cargo stays mounted until the end point. A vehicle only halts and dismounts early if it is immobilised or its driver is down. |
 
   > **Backwards compatible:** `false` = `"alternate"`, `true` = `"successive"`. Boolean values still work but are deprecated — a `systemChat` warning will be shown. Use the string enums instead.
 
@@ -1714,6 +1715,9 @@ Edited by OksmanTV & Bluwolf.
 
   // Offroad (single-file line from end object direction, no road needed)
   [convoy_1, convoy_2, convoy_3, east, [4, ["rhs_btr60_msv"], 50, 45, 30], [true, 6], [], false, false, ["rush"], "offroad"] spawn OKS_fnc_Convoy_Spawn;
+
+  // Breakthrough (push through contact, offroad parking at the end)
+  [convoy_1, convoy_2, convoy_3, east, [4, ["rhs_t80u"], 50, 45, 30], [true, 6], [], false, false, ["defend"], "breakthrough"] spawn OKS_fnc_Convoy_Spawn;
   ```
 
   ### Notes

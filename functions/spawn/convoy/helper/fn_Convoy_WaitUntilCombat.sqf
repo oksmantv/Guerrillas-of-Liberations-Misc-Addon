@@ -5,6 +5,8 @@ private _ConvoyDebug = missionNamespace getVariable ["GOL_Convoy_Debug", false];
 params ["_VehicleObject", "_CrewGroup", ["_CargoGroup", grpNull, [grpNull]], ["_DismountType", "rush",[""]], ["_WasAmbushed", false, [false]]];
 
 private _individualArrival = false;
+private _isBreakthrough = _VehicleObject getVariable ["OKS_Convoy_Breakthrough", false];
+private _breakthroughHalt = false;
 
 // Early-out guard: if this vehicle is currently handling AA engagement, skip ambush logic entirely
 if (_VehicleObject getVariable ["OKS_Convoy_AAEngaging", false]) exitWith {
@@ -23,11 +25,19 @@ waitUntil {
 	// Check if this specific vehicle reached its destination individually
 	_individualArrival = _VehicleObject getVariable ["OKS_Convoy_IndividualArrival", false];
 	
-	// Only trigger on: AA engagement, individual arrival, or combat from ambush (not other vehicles' arrivals)
-	(_VehicleObject getVariable ["OKS_Convoy_AAEngaging", false])
-	|| _individualArrival
-	|| (({behaviour _x isEqualTo "COMBAT"} count (units _CrewGroup) > 0) && !_individualArrival && (_VehicleObject getVariable ["GOL_ConvoyAmbushed", false]))
-	|| ((!isNull _CargoGroup) && ({behaviour _x isEqualTo "COMBAT"} count (units _CargoGroup) > 0) && !_individualArrival && (_VehicleObject getVariable ["GOL_ConvoyAmbushed", false]))
+	if (_isBreakthrough) then {
+		// Breakthrough: ignore contact, only halt early when the vehicle can no longer drive.
+		_breakthroughHalt = !(canMove _VehicleObject) || {!([driver _VehicleObject] call ace_common_fnc_isAwake)};
+		(_VehicleObject getVariable ["OKS_Convoy_AAEngaging", false])
+		|| _individualArrival
+		|| _breakthroughHalt
+	} else {
+		// Only trigger on: AA engagement, individual arrival, or combat from ambush (not other vehicles' arrivals)
+		(_VehicleObject getVariable ["OKS_Convoy_AAEngaging", false])
+		|| _individualArrival
+		|| (({behaviour _x isEqualTo "COMBAT"} count (units _CrewGroup) > 0) && !_individualArrival && (_VehicleObject getVariable ["GOL_ConvoyAmbushed", false]))
+		|| ((!isNull _CargoGroup) && ({behaviour _x isEqualTo "COMBAT"} count (units _CargoGroup) > 0) && !_individualArrival && (_VehicleObject getVariable ["GOL_ConvoyAmbushed", false]))
+	}
 };
 
 // If AA engagement kicked in while waiting, abort safely
@@ -41,6 +51,25 @@ if (_VehicleObject getVariable ["OKS_Convoy_AAEngaging", false]) exitWith {
 };
 
 _VehicleObject setVariable ["OKS_Convoy_Stopped", true, true];
+
+if (_isBreakthrough) then {
+	// Restore normal AI reactions for the halt/dismount phase.
+	{
+		_x enableAI "AUTOCOMBAT";
+		_x setVariable ["lambs_danger_disableAI", false, true];
+	} forEach ((units _CrewGroup) + (units _CargoGroup));
+	{
+		_x enableAttack true;
+		_x setVariable ["lambs_danger_disableGroupAI", false, true];
+	} forEach ([_CrewGroup, _CargoGroup] select { !isNull _x });
+	if (_breakthroughHalt && !(_VehicleObject getVariable ["OKS_Convoy_IndividualArrival", false])) then {
+		_VehicleObject setVariable ["GOL_ConvoyAmbushed", true, true];
+		_VehicleObject setVariable ["OKS_Convoy_Active", false, true];
+		if (_ConvoyDebug) then {
+			format ["[CONVOY-BREAKTHROUGH-HALT] %1 immobilised or driver down, halting and dismounting.", _VehicleObject] spawn OKS_fnc_LogDebug;
+		};
+	};
+};
 
 if (!isNull _CargoGroup) then {
 	_CargoGroup setBehaviour "COMBAT";

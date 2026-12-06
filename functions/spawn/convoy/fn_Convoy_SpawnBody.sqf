@@ -27,6 +27,9 @@
 			"offroad"     - Vehicles form a single-file line from the end object using its direction, spaced by dispersion
 			"cycle"       - No parking. Start -> WPs -> End -> CYCLE waypoint back to Start, looped until engaged.
 			                Param 9 is ignored.
+			"breakthrough" - Parks like "offroad". On contact the convoy does not halt: crews go AWARE/YELLOW,
+			                return fire and keep driving. Cargo stays mounted until the end point.
+			                A vehicle only halts/dismounts early if it is immobilised or its driver is down.
 		Default: "alternate"
 		Backwards compatible: false = "alternate", true = "successive" (deprecated, use strings)
 	12 - Task Array (Optional. If defined, spawns a moving convoy task via OKS_fnc_Convoy_TaskTracker.)
@@ -90,13 +93,17 @@ if (_ParkingMode isEqualType false) then {
 	systemChat _warnMsg;
 };
 _ParkingMode = toLower _ParkingMode;
-if !(_ParkingMode in ["alternate", "successive", "convoystop", "offroad", "cycle"]) then {
+if !(_ParkingMode in ["alternate", "successive", "convoystop", "offroad", "cycle", "breakthrough"]) then {
 	private _badVal = _ParkingMode;
 	_ParkingMode = "alternate";
-	private _errMsg = format ["[CONVOY-SPAWN WARNING] Unknown parking mode '%1' (last parameter), falling back to 'alternate'. Valid options: alternate, successive, convoystop, offroad, cycle", _badVal];
+	private _errMsg = format ["[CONVOY-SPAWN WARNING] Unknown parking mode '%1' (last parameter), falling back to 'alternate'. Valid options: alternate, successive, convoystop, offroad, cycle, breakthrough", _badVal];
 	diag_log _errMsg;
 	systemChat _errMsg;
 };
+
+// --- Breakthrough: offroad parking, but keep moving and firing on contact ---
+private _IsBreakthrough = (_ParkingMode == "breakthrough");
+if (_IsBreakthrough) then { _ParkingMode = "offroad"; };
 
 // --- Cycle mode: no parking, loop Start -> WPs -> End -> CYCLE (back to Start) until engaged ---
 private _IsCycle = (_ParkingMode == "cycle");
@@ -236,6 +243,7 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 	_Vehicle setVariable ["OKS_Convoy_Active", true, true];
 	_Vehicle setVariable ["OKS_Convoy_FlankingRoute", _FlankingRoute, true];
 	_Vehicle setVariable ["OKS_Convoy_ParkingMode", _ParkingMode, true];
+	_Vehicle setVariable ["OKS_Convoy_Breakthrough", _IsBreakthrough, true];
 	_Vehicle setDir (getDir _Spawn);
 	_Vehicle setVehicleLock "LOCKED";
 	_VehicleArray pushBack _Vehicle;
@@ -309,7 +317,7 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 				_waypoint setWaypointStatements ["true", "
 					private _grp = group this;
 					_grp setBehaviour 'AWARE';
-					_grp setCombatMode 'GREEN';
+					_grp setCombatMode (['GREEN', 'YELLOW'] select ((vehicle this) getVariable ['OKS_Convoy_Breakthrough', false]));
 					if (missionNamespace getVariable ['GOL_Convoy_Debug', false]) then {
 						format ['[CONVOY-OFFROAD-AWARE] %1 reached midway WP, switching to AWARE for offroad approach', vehicle this] spawn OKS_fnc_LogDebug;
 					};
@@ -405,6 +413,18 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 		{_X setCaptive true; _X setBehaviour "CARELESS"; _X setCombatMode "BLUE"; } foreach units _CargoGroup;
 		_Vehicle setBehaviour "CARELESS"; _Vehicle setCombatMode "BLUE";
 	} else {
+		if (_IsBreakthrough) then {
+			// Keep crew/cargo out of auto-COMBAT so contact never stops the column. Restored in WaitUntilCombat.
+			{
+				_x disableAI "AUTOCOMBAT";
+				_x setVariable ["lambs_danger_disableAI", true, true];
+			} forEach ((units _Group) + (units _CargoGroup));
+			{
+				_x enableAttack false;
+				_x allowFleeing 0;
+				_x setVariable ["lambs_danger_disableGroupAI", true, true];
+			} forEach [_Group, _CargoGroup];
+		};
 		[_Vehicle, _Group, _CargoGroup, selectRandom _DismountBehaviour] spawn OKS_fnc_Convoy_WaitUntilCombat;
 	};
 

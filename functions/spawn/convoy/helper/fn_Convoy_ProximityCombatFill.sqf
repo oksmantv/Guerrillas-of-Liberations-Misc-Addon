@@ -20,7 +20,13 @@ if (!(_detector getVariable ["GOL_ConvoyAmbushed", false])) then {
 while {count _toCheck > 0} do {
     private _current = _toCheck deleteAt 0;
     if (!(_current getVariable ["GOL_ConvoyAmbushed", false]) && !(_current getVariable ["OKS_Convoy_IndividualArrival", false])) then {
-        _current setBehaviour "COMBAT";
+        if (_current getVariable ["OKS_Convoy_Breakthrough", false]) then {
+            // Breakthrough: return fire on the move instead of halting.
+            _current setBehaviour "AWARE";
+            _current setCombatMode "YELLOW";
+        } else {
+            _current setBehaviour "COMBAT";
+        };
         _current setVariable ["GOL_ConvoyAmbushed", true, true];  
         _combatSet pushBack _current;
         // Find all unmarked vehicles within range

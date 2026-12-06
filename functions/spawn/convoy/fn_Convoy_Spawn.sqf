@@ -35,6 +35,9 @@ Options:
                 to Start and around again, until engaged (ambush/targets/casualties).
                 Param 9 (delete at final WP) is ignored.
                 End/CYCLE completion radius: missionNamespace OKS_Convoy_CycleRadius (default 30).
+"breakthrough" - Parks like "offroad". On contact the convoy does not halt: crews go AWARE/YELLOW,
+                return fire and keep driving. Cargo stays mounted until the end point.
+                A vehicle only halts/dismounts early if it is immobilised or its driver is down.
 Default: "alternate"
 Backwards compatible: false = "alternate", true = "successive" (deprecated, use strings)
 12 - Task Array (Optional. If defined, creates a moving BIS task via OKS_fnc_Convoy_TaskTracker.)
@@ -59,6 +62,7 @@ Examples (spawn form, return value discarded):
 [convoy_1,convoy_2,convoy_3,east,[4,["rhs_btr60_msv"], 6, 25],[true,6],[], false, false, ["rush"], "convoystop"] spawn OKS_fnc_Convoy_Spawn;
 [convoy_1,convoy_2,convoy_3,east,[4,["rhs_btr60_msv"], 6, 25, 30],[true,6],[], false, false, ["rush"], "offroad"] spawn OKS_fnc_Convoy_Spawn;
 [convoy_1,[convoy_wp_1,convoy_wp_2],convoy_3,east,[4,["rhs_btr60_msv"], 6, 25],[true,6],[], false, false, ["rush"], "cycle"] spawn OKS_fnc_Convoy_Spawn;
+[convoy_1,convoy_2,convoy_3,east,[4,["rhs_t80u"], 6, 25, 30],[true,6],[], false, false, ["defend"], "breakthrough"] spawn OKS_fnc_Convoy_Spawn;
 */
 
 if (!isServer) exitWith { "" };
