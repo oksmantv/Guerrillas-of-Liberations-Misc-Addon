@@ -1,6 +1,7 @@
 
 params ["_convoyVehicleArray"];
-private ["_pullOffPos", "_aaGroup", "_storedWaypoints"];
+private ["_pullOffPos", "_aaGroup", "_storedWaypoints", "_storedPendingOffset"];
+_storedPendingOffset = 0;
 private _isConvoyDebugEnabled = missionNamespace getVariable ["GOL_Convoy_AA_Debug", false];
 if (_convoyVehicleArray isEqualTo [] || isNull (_convoyVehicleArray select 0)) exitWith {};
 if (_isConvoyDebugEnabled) then {
@@ -108,8 +109,13 @@ while { ({_x getVariable ['OKS_Convoy_Stopped', false]} count _convoyVehicleArra
 		private _waypointCount = count (waypoints _aaGroup);
 		private _currentWaypointIndex = currentWaypoint _aaGroup; // Arma uses 0-based indices for waypoints
 		_storedWaypoints = [];
+		// Cycle convoys loop via a CYCLE waypoint, so the full route must survive the AA detour.
+		// Store from index 0 and remember where the pending part starts; other modes keep pending-only.
+		private _isCycleConvoy = (_aaVehicle getVariable ["OKS_Convoy_ParkingMode", ""]) == "cycle";
+		private _storeFromIndex = [_currentWaypointIndex, 0] select _isCycleConvoy;
+		_storedPendingOffset = _currentWaypointIndex - _storeFromIndex;
 		// Capture from current index onward using indices and getWPPos to avoid [0,0,0]
-		for "_i" from _currentWaypointIndex to (_waypointCount - 1) do {
+		for "_i" from _storeFromIndex to (_waypointCount - 1) do {
 			private _waypoint = (waypoints _aaGroup) select _i;
 			private _waypointPos = getWPPos [_aaGroup, _i];
 			_storedWaypoints pushBack [
@@ -514,6 +520,7 @@ while { ({_x getVariable ['OKS_Convoy_Stopped', false]} count _convoyVehicleArra
 	// Restore: remove temporary waypoint, recreate stored ones, clear AA flag
 	private _finalWaypointCount = count (waypoints _aaGroup);
 	for "_i" from (_finalWaypointCount - 1) to 0 step -1 do { deleteWaypoint [_aaGroup, _i]; };
+	private _restoredWaypoints = [];
 	{
 		_x params ["_pos","_type","_cr","_spd","_beh","_form","_cm","_stmts"];
 		private _wp = _aaGroup addWaypoint [_pos, 0];
@@ -524,7 +531,12 @@ while { ({_x getVariable ['OKS_Convoy_Stopped', false]} count _convoyVehicleArra
 		_wp setWaypointFormation _form;
 		_wp setWaypointCombatMode _cm;
 		_wp setWaypointStatements _stmts;
+		_restoredWaypoints pushBack _wp;
 	} forEach _storedWaypoints;
+	// Cycle convoys: full route was restored, resume at the waypoint that was pending before the detour.
+	if (_storedPendingOffset > 0 && {_storedPendingOffset < count _restoredWaypoints}) then {
+		_aaGroup setCurrentWaypoint (_restoredWaypoints select _storedPendingOffset);
+	};
     if (_isConvoyDebugEnabled) then {
         format ["[CONVOY_AIR] Restored %1 waypoints for %2", count _storedWaypoints, _aaVehicle] spawn OKS_fnc_LogDebug;
         format ["[CONVOY_AIR] AA vehicle %1 finished engagement and waypoints restored", _aaVehicle] spawn OKS_fnc_LogDebug;

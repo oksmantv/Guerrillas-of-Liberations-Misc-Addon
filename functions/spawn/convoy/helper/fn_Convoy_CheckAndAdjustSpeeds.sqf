@@ -85,7 +85,7 @@ while { _Vehicle getVariable ["OKS_Convoy_Active", false] } do {
 	private _convoyLeaderVehicle = _Vehicle getVariable ["OKS_Convoy_ImmediateLeader", _PreviousVehicle];
 	if (!isNull _convoyLeaderVehicle) then {
 		private _isLeaderEngagingAA = _convoyLeaderVehicle getVariable ["OKS_Convoy_AAEngaging", false];
-		private _isLeaderDisabled = (isNull _convoyLeaderVehicle) || {!(alive _convoyLeaderVehicle)} || {!(canMove _convoyLeaderVehicle)};
+		private _isLeaderDisabled = (isNull _convoyLeaderVehicle) || {!(alive _convoyLeaderVehicle)} || {!(canMove _convoyLeaderVehicle)} || {!([driver _convoyLeaderVehicle] call ace_common_fnc_isAwake)};
 		if (_isLeaderEngagingAA || _isLeaderDisabled) then {
 			// Find a new leader ahead from convoy array stored on this vehicle (resilient to convoy leader death)
 			private _convoyVehicleArray = _Vehicle getVariable ["OKS_Convoy_VehicleArray", []];
@@ -99,6 +99,7 @@ while { _Vehicle getVariable ["OKS_Convoy_Active", false] } do {
 						if (!isNull _candidateLeaderVehicle 
 							&& {alive _candidateLeaderVehicle} 
 							&& {canMove _candidateLeaderVehicle} 
+							&& {[driver _candidateLeaderVehicle] call ace_common_fnc_isAwake}
 							&& {!(_candidateLeaderVehicle getVariable ["OKS_Convoy_AAEngaging", false])}
 						) exitWith { _newLeaderVehicle = _candidateLeaderVehicle };
 					};
