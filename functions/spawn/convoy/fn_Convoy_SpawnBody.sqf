@@ -25,6 +25,11 @@
 			"successive"  - Both sides of each road segment are filled before moving to the next
 			"convoystop"  - Vehicles stop on the road in convoy order (no lateral offset)
 			"offroad"     - Vehicles form a single-file line from the end object using its direction, spaced by dispersion
+			"cycle"       - No parking. Start -> WPs -> End -> CYCLE waypoint back to Start, looped until engaged.
+			                Param 9 is ignored.
+			"breakthrough" - Parks like "offroad". On contact the convoy does not halt: crews go AWARE/YELLOW,
+			                return fire and keep driving. Cargo stays mounted until the end point.
+			                A vehicle only halts/dismounts early if it is immobilised or its driver is down.
 		Default: "alternate"
 		Backwards compatible: false = "alternate", true = "successive" (deprecated, use strings)
 	12 - Task Array (Optional. If defined, spawns a moving convoy task via OKS_fnc_Convoy_TaskTracker.)
@@ -88,12 +93,28 @@ if (_ParkingMode isEqualType false) then {
 	systemChat _warnMsg;
 };
 _ParkingMode = toLower _ParkingMode;
-if !(_ParkingMode in ["alternate", "successive", "convoystop", "offroad"]) then {
+if !(_ParkingMode in ["alternate", "successive", "convoystop", "offroad", "cycle", "breakthrough"]) then {
 	private _badVal = _ParkingMode;
 	_ParkingMode = "alternate";
-	private _errMsg = format ["[CONVOY-SPAWN WARNING] Unknown parking mode '%1' (last parameter), falling back to 'alternate'. Valid options: alternate, successive, convoystop, offroad", _badVal];
+	private _errMsg = format ["[CONVOY-SPAWN WARNING] Unknown parking mode '%1' (last parameter), falling back to 'alternate'. Valid options: alternate, successive, convoystop, offroad, cycle, breakthrough", _badVal];
 	diag_log _errMsg;
 	systemChat _errMsg;
+};
+
+// --- Breakthrough: offroad parking, but keep moving and firing on contact ---
+private _IsBreakthrough = (_ParkingMode == "breakthrough");
+if (_IsBreakthrough) then { _ParkingMode = "offroad"; };
+
+// --- Cycle mode: no parking, loop Start -> WPs -> End -> CYCLE (back to Start) until engaged ---
+private _IsCycle = (_ParkingMode == "cycle");
+private _CycleRadius = missionNamespace getVariable ["OKS_Convoy_CycleRadius", 30];
+// Cache now: module spawn logic is deleted after 120s.
+private _CycleStartPos = (getPos _Spawn) select [0,2];
+if (_IsCycle && _DeleteAtFinalWP) then {
+	_DeleteAtFinalWP = false;
+	private _warnMsg = "[CONVOY-SPAWN WARNING] 'Delete at final WP' is ignored in 'cycle' parking mode.";
+	diag_log _warnMsg;
+	systemChat _warnMsg;
 };
 
 Private ["_Vehicles", "_Classname"];
@@ -159,6 +180,8 @@ private _ReserveQueue = [];
 for "_i" from 0 to ((_Count - 1) + 4) do {
 	_ConvoyDebug = missionNamespace getVariable ["GOL_Convoy_Debug", false];
 	if(_i >= _Count) then {
+		// Cycle mode never parks, so no reserve parking slots are needed.
+		if (_IsCycle) then { continue; };
 		private _herringBoneResult = [_End, false, _NextPreferLeft, true, _ParkingMode, _ParkingDispersion] call OKS_fnc_Convoy_SetupHerringBone;
 		private _endPosition = if (_herringBoneResult isEqualType []) then { _herringBoneResult select 0 } else { (getPos _End) select [0,2] };
 		private _actualIsLeft = if (_herringBoneResult isEqualType [] && {count _herringBoneResult > 1}) then { _herringBoneResult select 1 } else { _NextPreferLeft };
@@ -220,6 +243,7 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 	_Vehicle setVariable ["OKS_Convoy_Active", true, true];
 	_Vehicle setVariable ["OKS_Convoy_FlankingRoute", _FlankingRoute, true];
 	_Vehicle setVariable ["OKS_Convoy_ParkingMode", _ParkingMode, true];
+	_Vehicle setVariable ["OKS_Convoy_Breakthrough", _IsBreakthrough, true];
 	_Vehicle setDir (getDir _Spawn);
 	_Vehicle setVehicleLock "LOCKED";
 	_VehicleArray pushBack _Vehicle;
@@ -293,7 +317,7 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 				_waypoint setWaypointStatements ["true", "
 					private _grp = group this;
 					_grp setBehaviour 'AWARE';
-					_grp setCombatMode 'GREEN';
+					_grp setCombatMode (['GREEN', 'YELLOW'] select ((vehicle this) getVariable ['OKS_Convoy_Breakthrough', false]));
 					if (missionNamespace getVariable ['GOL_Convoy_Debug', false]) then {
 						format ['[CONVOY-OFFROAD-AWARE] %1 reached midway WP, switching to AWARE for offroad approach', vehicle this] spawn OKS_fnc_LogDebug;
 					};
@@ -302,37 +326,49 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 		} foreach _waypointArray;
 	};
 
-	private _isFirstVehicle = (_i == 0);
-	private _herringBoneResult = [_End, _isFirstVehicle, _NextPreferLeft, false, _ParkingMode, _ParkingDispersion] call OKS_fnc_Convoy_SetupHerringBone;
-	private _endPosition = if (_herringBoneResult isEqualType []) then { _herringBoneResult select 0 } else { (getPos _End) select [0,2] };
-	private _actualIsLeft = if (_herringBoneResult isEqualType [] && {count _herringBoneResult > 1}) then { _herringBoneResult select 1 } else { _NextPreferLeft };
-	
-	// Only alternate sides in traditional mode
-	if (_ParkingMode == "alternate") then {
-		_NextPreferLeft = !_actualIsLeft;
-	};
-
-	private _endWaypointGroup = _Group;
-	private _endWaypoint = _endWaypointGroup addWaypoint [_endPosition select [0,2], 1];
-	_endWaypoint setWaypointType "MOVE";
-	// Tag end waypoint to suppress dispersion increase near destination (waypoint-level indicator)
-	_endWaypoint setWaypointDescription "OKS_SUPPRESS_DISPERSION";
-
-	if (_DeleteAtFinalWP) then {
-		_endWaypoint setWaypointCompletionRadius 200;
-		_endWaypoint setWaypointStatements ["true", "{ _unit = this; if(_unit != _X) then {deleteVehicle _X}}foreach crew (vehicle this); deleteVehicle (objectParent this); deleteVehicle (this); "];
+	if (_IsCycle) then {
+		// No parking slot, no arrival statement. End is a plain MOVE, then a CYCLE waypoint at Start
+		// closes the loop. WP0 is pinned to Start so CYCLE resolves there and continues to WP1.
+		[_Group, 0] setWaypointPosition [_CycleStartPos, 0];
+		private _cycleEndWaypoint = _Group addWaypoint [(getPos _End) select [0,2], 0];
+		_cycleEndWaypoint setWaypointType "MOVE";
+		_cycleEndWaypoint setWaypointCompletionRadius _CycleRadius;
+		private _cycleWaypoint = _Group addWaypoint [_CycleStartPos, 0];
+		_cycleWaypoint setWaypointType "CYCLE";
+		_cycleWaypoint setWaypointCompletionRadius _CycleRadius;
 	} else {
-		_endWaypoint setWaypointCompletionRadius 2;
-		// Individual vehicle arrival - only this vehicle switches to combat mode for deployment
-		_endWaypoint setWaypointStatements ["true", "
-			{_x setBehaviour 'COMBAT'; _x setCombatMode 'RED';} foreach units this; 
-			(vehicle this) setVariable ['OKS_Convoy_Stopped', true, true]; 
-			(vehicle this) setVariable ['OKS_Convoy_IndividualArrival', true, true];
-			(vehicle this) setVariable ['OKS_Convoy_Active', false, true];
-			if (missionNamespace getVariable ['GOL_Convoy_Debug', false]) then {
-				format ['[CONVOY-INDIVIDUAL-ARRIVAL] %1 reached its herringbone position', vehicle this] spawn OKS_fnc_LogDebug;
-			};
-		"];
+		private _isFirstVehicle = (_i == 0);
+		private _herringBoneResult = [_End, _isFirstVehicle, _NextPreferLeft, false, _ParkingMode, _ParkingDispersion] call OKS_fnc_Convoy_SetupHerringBone;
+		private _endPosition = if (_herringBoneResult isEqualType []) then { _herringBoneResult select 0 } else { (getPos _End) select [0,2] };
+		private _actualIsLeft = if (_herringBoneResult isEqualType [] && {count _herringBoneResult > 1}) then { _herringBoneResult select 1 } else { _NextPreferLeft };
+		
+		// Only alternate sides in traditional mode
+		if (_ParkingMode == "alternate") then {
+			_NextPreferLeft = !_actualIsLeft;
+		};
+
+		private _endWaypointGroup = _Group;
+		private _endWaypoint = _endWaypointGroup addWaypoint [_endPosition select [0,2], 1];
+		_endWaypoint setWaypointType "MOVE";
+		// Tag end waypoint to suppress dispersion increase near destination (waypoint-level indicator)
+		_endWaypoint setWaypointDescription "OKS_SUPPRESS_DISPERSION";
+
+		if (_DeleteAtFinalWP) then {
+			_endWaypoint setWaypointCompletionRadius 200;
+			_endWaypoint setWaypointStatements ["true", "{ _unit = this; if(_unit != _X) then {deleteVehicle _X}}foreach crew (vehicle this); deleteVehicle (objectParent this); deleteVehicle (this); "];
+		} else {
+			_endWaypoint setWaypointCompletionRadius 2;
+			// Individual vehicle arrival - only this vehicle switches to combat mode for deployment
+			_endWaypoint setWaypointStatements ["true", "
+				{_x setBehaviour 'COMBAT'; _x setCombatMode 'RED';} foreach units this; 
+				(vehicle this) setVariable ['OKS_Convoy_Stopped', true, true]; 
+				(vehicle this) setVariable ['OKS_Convoy_IndividualArrival', true, true];
+				(vehicle this) setVariable ['OKS_Convoy_Active', false, true];
+				if (missionNamespace getVariable ['GOL_Convoy_Debug', false]) then {
+					format ['[CONVOY-INDIVIDUAL-ARRIVAL] %1 reached its herringbone position', vehicle this] spawn OKS_fnc_LogDebug;
+				};
+			"];
+		};
 	};
 
 	// Check if vehicle type contains any blacklisted strings
@@ -377,6 +413,18 @@ for "_i" from 0 to ((_Count - 1) + 4) do {
 		{_X setCaptive true; _X setBehaviour "CARELESS"; _X setCombatMode "BLUE"; } foreach units _CargoGroup;
 		_Vehicle setBehaviour "CARELESS"; _Vehicle setCombatMode "BLUE";
 	} else {
+		if (_IsBreakthrough) then {
+			// Keep crew/cargo out of auto-COMBAT so contact never stops the column. Restored in WaitUntilCombat.
+			{
+				_x disableAI "AUTOCOMBAT";
+				_x setVariable ["lambs_danger_disableAI", true, true];
+			} forEach ((units _Group) + (units _CargoGroup));
+			{
+				_x enableAttack false;
+				_x allowFleeing 0;
+				_x setVariable ["lambs_danger_disableGroupAI", true, true];
+			} forEach [_Group, _CargoGroup];
+		};
 		[_Vehicle, _Group, _CargoGroup, selectRandom _DismountBehaviour] spawn OKS_fnc_Convoy_WaitUntilCombat;
 	};
 
@@ -424,7 +472,8 @@ if (_ConvoyDebug) then {
 if(!_ForcedCareless) then {
 	
 	[_VehicleArray] spawn OKS_fnc_Convoy_WaitUntilCasualties;
-	[_VehicleArray] spawn OKS_fnc_Convoy_WaitUntilTargets;
+	// Cycle convoys run indefinitely, so the ground-target scan must not time out.
+	[_VehicleArray, [-1, 1e9] select _IsCycle] spawn OKS_fnc_Convoy_WaitUntilTargets;
 
 	// Only start air defense if dedicated AA vehicles (without cargo seats) are available
 	private _dedicatedAACount = [_VehicleArray] call OKS_fnc_Convoy_CheckDedicatedAAAvailable;

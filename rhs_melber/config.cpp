@@ -1565,6 +1565,10 @@ class CfgVehicles
 		{
 			class GOL_MELB_EH
 			{
+				// Eden-placed MELBs start with no weapon selected on unmanned turrets, which blocks pilot laser lock.
+				init = "params ['_v']; if (local _v) then { { if ((_v currentWeaponTurret _x) isEqualTo '' && {(_v weaponsTurret _x) isNotEqualTo []}) then { _v selectWeaponTurret [(_v weaponsTurret _x) select 0, _x]; }; } forEach (allTurrets [_v, false]); };";
+				local = "params ['_v', '_isLocal']; if (_isLocal) then { { if ((_v currentWeaponTurret _x) isEqualTo '' && {(_v weaponsTurret _x) isNotEqualTo []}) then { _v selectWeaponTurret [(_v weaponsTurret _x) select 0, _x]; }; } forEach (allTurrets [_v, false]); };";
+				getIn = "params ['_v']; [{ params ['_v']; if (local _v && {alive _v}) then { { if ((_v currentWeaponTurret _x) isEqualTo '' && {(_v weaponsTurret _x) isNotEqualTo []}) then { _v selectWeaponTurret [(_v weaponsTurret _x) select 0, _x]; }; } forEach (allTurrets [_v, false]); }; }, [_v], 0.5] call CBA_fnc_waitAndExecute;";
 				handleDamage = "_this call RHS_MELB_fnc_fallDamage";
 				postInit = "_this call rhs_fnc_reapplyTextures";
 			};
