@@ -56,6 +56,15 @@ diag_log "OKS_GOL_Misc: XEH_preInit_gear_ai.sqf executed";
 ] call CBA_fnc_addSetting;
 
 [
+    "Static_Enable_Range",
+    "SLIDER",
+    ["Static AI Enable Range (m)", "Radius around the group's closest AI (to a player) in which a known hostile player must be present before the enable chance is rolled."],
+    ["GOL Gear AI", "Static AI"],
+    [5, 500, 30, 0],
+    1
+] call CBA_fnc_addSetting;
+
+[
     "AIForceNVG",
     "CHECKBOX",
     ["Force NVGs for AI", "Forces addition of NVGs for AI."],

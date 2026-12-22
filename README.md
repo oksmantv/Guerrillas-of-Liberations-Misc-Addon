@@ -486,6 +486,21 @@ Edited by OksmanTV & Bluwolf.
 </details>
 
 <details>
+  <summary>Static_Enable_Range</summary>
+
+  ### Description
+  Radius (m) around the group's closest AI to a player in which a known hostile player must be present before the enable chance is rolled.
+
+  ### Parameters
+  | Name                | Type   | Default | Description                        |
+  |---------------------|--------|---------|------------------------------------|
+  | Static_Enable_Range | Slider | 25      | Player detection range (5-500 m)   |
+
+  ### Example Usage
+  Set in CBA Addon Options under "GOL_Gear_AI".
+</details>
+
+<details>
   <summary>AIForceNVG</summary>
 
   ### Description

@@ -1,10 +1,11 @@
 	// OKS_fnc_EnablePath
-	// [_Group,0.3,10] spawn OKS_fnc_EnablePath;
+	// [_Group,0.3,10,25] spawn OKS_fnc_EnablePath; // Group, Chance, Sleep, Range (m)
 
 	Params [
 		"_Group",
 		["_Chance",(missionNamespace getVariable ["Static_Enable_Chance", 0.4]),[0]],
-		["_Sleep",(missionNamespace getVariable ["Static_Enable_Refresh", 60]),[0]]
+		["_Sleep",(missionNamespace getVariable ["Static_Enable_Refresh", 60]),[0]],
+		["_Range",(missionNamespace getVariable ["Static_Enable_Range", 25]),[0]]
 	];
 
 	if(hasInterface && !isServer) exitWith {};
@@ -39,7 +40,7 @@
 			}, "ASCEND"] call BIS_fnc_sortBy select 0;
 
 		if(!(isNull _ClosestAI)) then {
-			_closePlayers = (_ClosestAI nearEntities [["Man"], 25]) select {
+			_closePlayers = (_ClosestAI nearEntities [["Man"], _Range]) select {
 				(side _X != (side _Group)) &&
 				((side _Group) getFriend (side _X) <= 0.6) &&
 				isPlayer _X &&
